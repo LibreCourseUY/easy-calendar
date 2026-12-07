@@ -1,0 +1,14 @@
+node_modules
+dist
+.git
+.gitignore
+NexoComms
+backend/data
+backend/venv
+backend/.venv
+**/__pycache__
+**/*.pyc
+.env
+**/.env
+*.db
+**/*.db

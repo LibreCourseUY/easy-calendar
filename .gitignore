@@ -2,5 +2,20 @@ node_modules
 dist
 .env
 
+# Python backend
+__pycache__/
+*.py[cod]
+backend/venv/
+backend/.venv/
+backend/data/
+backend/*.db
+.dbwarden/
+
+# Reference implementation (nested repo, not part of this project)
+NexoComms/
+
 # Root data files (not part of the app build)
 /*.json
+
+# Local tooling metadata
+.cortexkit/
