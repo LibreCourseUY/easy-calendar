@@ -1,0 +1,25 @@
+services:
+  app:
+    build: ../..
+    restart: unless-stopped
+    environment:
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?ADMIN_PASSWORD must be set in .env}
+      - ENVIRONMENT=PROD
+      - DATABASE_URL=sqlite:///./data/easy-calendar.db
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://easy-calendar.librecourse.uy}
+    volumes:
+      - app_data:/app/data
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.easy-calendar-api.rule=Host(`api.easy-calendar.librecourse.uy`)"
+      - "traefik.http.routers.easy-calendar-api.entrypoints=websecure"
+      - "traefik.http.routers.easy-calendar-api.tls.certresolver=le"
+      - "traefik.http.routers.easy-calendar-api.middlewares=crowdsec@docker"
+      - "traefik.http.services.easy-calendar-api.loadbalancer.server.port=8000"
+    networks:
+      - traefik_net
+networks:
+  traefik_net:
+    external: true
+volumes:
+  app_data:

@@ -66,7 +66,7 @@ from dbwarden import database_config
 database_config(
     database_name="primary",
     default=True,
-    database_type="postgresql" if ENVIRONMENT == "PROD" else "sqlite",
+    database_type="sqlite" if _sync_db_url.startswith("sqlite") else "postgresql",
     database_url_sync=_sync_db_url,
     migrations_dir="migrations",
 )
