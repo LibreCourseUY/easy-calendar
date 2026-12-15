@@ -9,8 +9,10 @@ Ported from the NexoComms setup:
 - Serves the built Preact SPA (dist/) so API and UI share one origin.
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
+import ipaddress
 import logging
 import os
 import secrets
@@ -97,12 +99,33 @@ if ENVIRONMENT == "PROD":
 TOKEN_EXPIRY_HOURS = 24
 MAX_ATTEMPTS = 3
 LOCKOUT_HOURS = 24
+GLOBAL_LOCKOUT_KEY = "__global__"
+GLOBAL_MAX_ATTEMPTS = 10
+GLOBAL_LOCKOUT_MINUTES = 15
+_login_lock = asyncio.Lock()
+
+
+def _is_ip(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value)
+        return True
+    except ValueError:
+        return False
 
 
 def get_client_ip(request: Request) -> str:
+    # Behind Cloudflare, the first X-Forwarded-For entry can be the edge
+    # address (or a client-supplied value). CF-Connecting-IP is the visitor.
+    for header in ("CF-Connecting-IP", "X-Real-IP"):
+        value = (request.headers.get(header) or "").strip()
+        if value and _is_ip(value):
+            return value
     forwarded = request.headers.get("X-Forwarded-For")
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        for part in forwarded.split(","):
+            value = part.strip()
+            if value and _is_ip(value):
+                return value
     return request.client.host if request.client else "unknown"
 
 
@@ -248,64 +271,108 @@ def tipo_to_dict(tipo: Tipo) -> dict:
 async def admin_login(
     login: AdminLogin, request: Request, db: AsyncSession = Depends(get_db)
 ):
-    client_ip = get_client_ip(request)
-    now = datetime.now()
-    attempt = await db.get(LoginAttempt, client_ip)
-    if attempt is None:
-        attempt = LoginAttempt(ip=client_ip, attempts=0, locked_until=None)
-        db.add(attempt)
-    elif attempt.locked_until is not None:
-        if now < attempt.locked_until:
-            remaining = int((attempt.locked_until - now).total_seconds())
-            hours, minutes = remaining // 3600, (remaining % 3600) // 60
-            detail = (
-                f"Cuenta bloqueada. Intenta en {hours} hora(s)"
-                if hours
-                else f"Cuenta bloqueada. Intenta en {minutes} minutos"
-            )
-            raise HTTPException(status_code=403, detail=detail)
-        # Lockout expired: give this IP a fresh set of attempts.
-        attempt.locked_until = None
-        attempt.attempts = 0
+    async with _login_lock:
+        client_ip = get_client_ip(request)
+        now = datetime.now()
+        global_attempt = await db.get(LoginAttempt, GLOBAL_LOCKOUT_KEY)
+        if global_attempt is None:
+            global_attempt = LoginAttempt(ip=GLOBAL_LOCKOUT_KEY, attempts=0, locked_until=None)
+            db.add(global_attempt)
+        elif global_attempt.locked_until is not None:
+            if now < global_attempt.locked_until:
+                remaining = int((global_attempt.locked_until - now).total_seconds())
+                raise HTTPException(
+                    status_code=429,
+                    detail="Demasiados intentos de acceso. Vuelve a intentar más tarde.",
+                    headers={"Retry-After": str(remaining)},
+                )
+            global_attempt.locked_until = None
+            global_attempt.attempts = 0
 
-    if secrets.compare_digest(login.password, ADMIN_PASSWORD):
-        attempt.attempts = 0
-        attempt.locked_until = None
-        token = secrets.token_hex(32)
-        db.add(
-            AdminSession(token=token, expires_at=now + timedelta(hours=TOKEN_EXPIRY_HOURS))
-        )
-        await db.execute(delete(AdminSession).where(AdminSession.expires_at < now))
-        await db.execute(
-            delete(LoginAttempt).where(
-                LoginAttempt.locked_until.is_not(None),
-                LoginAttempt.locked_until < now,
-            )
-        )
-        await db.commit()
-        return {"success": True, "message": "Admin autenticado", "token": token}
+        attempt = await db.get(LoginAttempt, client_ip)
+        if attempt is None:
+            attempt = LoginAttempt(ip=client_ip, attempts=0, locked_until=None)
+            db.add(attempt)
+        elif attempt.locked_until is not None:
+            if now < attempt.locked_until:
+                remaining = int((attempt.locked_until - now).total_seconds())
+                hours, minutes = remaining // 3600, (remaining % 3600) // 60
+                detail = (
+                    f"Cuenta bloqueada. Intenta en {hours} hora(s)"
+                    if hours
+                    else f"Cuenta bloqueada. Intenta en {minutes} minutos"
+                )
+                raise HTTPException(
+                    status_code=403,
+                    detail=detail,
+                    headers={"Retry-After": str(remaining)},
+                )
+            # Lockout expired: give this IP a fresh set of attempts.
+            attempt.locked_until = None
+            attempt.attempts = 0
 
-    attempt.attempts = (attempt.attempts or 0) + 1
-    if attempt.attempts >= MAX_ATTEMPTS:
-        attempt.locked_until = now + timedelta(hours=LOCKOUT_HOURS)
+        if secrets.compare_digest(login.password, ADMIN_PASSWORD):
+            attempt.attempts = 0
+            attempt.locked_until = None
+            global_attempt.attempts = 0
+            global_attempt.locked_until = None
+            token = secrets.token_hex(32)
+            db.add(
+                AdminSession(token=token, expires_at=now + timedelta(hours=TOKEN_EXPIRY_HOURS))
+            )
+            await db.execute(delete(AdminSession).where(AdminSession.expires_at < now))
+            await db.execute(
+                delete(LoginAttempt).where(
+                    LoginAttempt.locked_until.is_not(None),
+                    LoginAttempt.locked_until < now,
+                )
+            )
+            await db.commit()
+            return {"success": True, "message": "Admin autenticado", "token": token}
+
+        attempt.attempts = (attempt.attempts or 0) + 1
+        global_attempt.attempts = (global_attempt.attempts or 0) + 1
+        ip_locked = attempt.attempts >= MAX_ATTEMPTS
+        if ip_locked:
+            attempt.locked_until = now + timedelta(hours=LOCKOUT_HOURS)
+        global_locked_now = global_attempt.attempts >= GLOBAL_MAX_ATTEMPTS
+        if global_locked_now:
+            global_attempt.locked_until = now + timedelta(minutes=GLOBAL_LOCKOUT_MINUTES)
         await db.commit()
+
+        if global_locked_now:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Demasiados intentos. Cuenta bloqueada por {GLOBAL_LOCKOUT_MINUTES} minutos",
+                headers={"Retry-After": str(GLOBAL_LOCKOUT_MINUTES * 60)},
+            )
+        if ip_locked:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Demasiados intentos. Cuenta bloqueada por {LOCKOUT_HOURS} horas",
+                headers={"Retry-After": str(LOCKOUT_HOURS * 3600)},
+            )
+
         raise HTTPException(
-            status_code=403,
-            detail=f"Demasiados intentos. Cuenta bloqueada por {LOCKOUT_HOURS} horas",
+            status_code=401,
+            detail=f"Contraseña incorrecta. Intentos: {attempt.attempts}/{MAX_ATTEMPTS}",
         )
-
-    await db.commit()
-    raise HTTPException(
-        status_code=401,
-        detail=f"Contraseña incorrecta. Intentos: {attempt.attempts}/{MAX_ATTEMPTS}",
-    )
 
 
 @app.get("/api/admin/status")
 async def admin_status(request: Request, db: AsyncSession = Depends(get_db)):
+    now = datetime.now()
+    global_attempt = await db.get(LoginAttempt, GLOBAL_LOCKOUT_KEY)
+    if global_attempt and global_attempt.locked_until and now < global_attempt.locked_until:
+        remaining = int((global_attempt.locked_until - now).total_seconds())
+        return {
+            "locked": True,
+            "remaining_seconds": remaining,
+            "attempts": global_attempt.attempts,
+        }
     attempt = await db.get(LoginAttempt, get_client_ip(request))
-    if attempt and attempt.locked_until and datetime.now() < attempt.locked_until:
-        remaining = int((attempt.locked_until - datetime.now()).total_seconds())
+    if attempt and attempt.locked_until and now < attempt.locked_until:
+        remaining = int((attempt.locked_until - now).total_seconds())
         return {"locked": True, "remaining_seconds": remaining, "attempts": attempt.attempts}
     return {"locked": False, "attempts": attempt.attempts if attempt else 0}
 
