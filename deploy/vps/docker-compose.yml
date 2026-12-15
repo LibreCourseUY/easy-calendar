@@ -6,7 +6,7 @@ services:
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:?ADMIN_PASSWORD must be set in .env}
       - ENVIRONMENT=PROD
       - DATABASE_URL=sqlite:///./data/easy-calendar.db
-      - CORS_ORIGINS=${CORS_ORIGINS:-https://easy-calendar.librecourse.uy}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://easy-calendar.librecourse.uy,https://cal.librecourse.uy}
     volumes:
       - app_data:/app/data
     labels:
@@ -16,6 +16,13 @@ services:
       - "traefik.http.routers.easy-calendar-api.tls.certresolver=le"
       - "traefik.http.routers.easy-calendar-api.middlewares=crowdsec@docker"
       - "traefik.http.services.easy-calendar-api.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.easy-calendar-strip.stripprefix.prefixes=/calendar-api"
+      - "traefik.http.routers.easy-calendar-gitsion.rule=Host(`api.gitsion.librecourse.uy`) && PathPrefix(`/calendar-api`)"
+      - "traefik.http.routers.easy-calendar-gitsion.entrypoints=websecure"
+      - "traefik.http.routers.easy-calendar-gitsion.tls.certresolver=le"
+      - "traefik.http.routers.easy-calendar-gitsion.middlewares=crowdsec@docker,easy-calendar-strip@docker"
+      - "traefik.http.routers.easy-calendar-gitsion.priority=1000"
+      - "traefik.http.routers.easy-calendar-gitsion.service=easy-calendar-api"
     networks:
       - traefik_net
 networks:

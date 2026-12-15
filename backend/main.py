@@ -71,7 +71,7 @@ app = FastAPI(root_path=os.getenv("ROOT_PATH", ""), lifespan=lifespan)
 
 from fastapi.middleware.cors import CORSMiddleware
 
-_cors_origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "https://easy-calendar.librecourse.uy").split(",") if o.strip()]
+_cors_origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "https://easy-calendar.librecourse.uy,https://cal.librecourse.uy").split(",") if o.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_origin_regex=r"https://.*\.pages\.dev", allow_methods=["*"], allow_headers=["*"])
 
 
