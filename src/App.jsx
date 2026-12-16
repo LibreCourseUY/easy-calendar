@@ -41,7 +41,7 @@ const I18N = {
     name: 'Nombre',
     tipoName: 'Nombre del tipo',
     description: 'Descripción',
-    date: 'Fecha (dd/mm/aaaa)',
+    date: 'Fecha',
     time: 'Hora (hh:mm, opcional)',
     duration: 'Duración (hh:mm, opcional)',
     type: 'Tipo',
@@ -104,7 +104,7 @@ const I18N = {
     name: 'Name',
     tipoName: 'Type name',
     description: 'Description',
-    date: 'Date (dd/mm/yyyy)',
+    date: 'Date',
     time: 'Time (hh:mm, optional)',
     duration: 'Duration (hh:mm, optional)',
     type: 'Type',
@@ -277,15 +277,30 @@ function isValidDateInput(value) {
   return day <= daysInMonth(year, month - 1);
 }
 
+function dateToInput(value) {
+  const match = String(value ?? '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : '';
+}
+
+function dateFromInput(value) {
+  const match = String(value ?? '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : '';
+}
+
 function isValidTimeInput(value) {
-  const match = String(value ?? '').match(/^(\d{2}):(\d{2})$/);
+  const match = String(value ?? '').match(/^(\d{1,2}):(\d{2})$/);
   if (!match) return false;
   return Number(match[1]) <= 23 && Number(match[2]) <= 59;
 }
 
+function normalizeTimeInput(value) {
+  const match = String(value ?? '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  return match ? `${match[1].padStart(2, '0')}:${match[2]}` : '';
+}
+
 function adjustTime(value, deltaMinutes) {
   const raw = String(value ?? '').trim();
-  const match = raw.match(/^(\d{2}):(\d{2})$/);
+  const match = raw.match(/^(\d{1,2}):(\d{2})$/);
   if (raw && !match) return raw;
   const total = match ? Number(match[1]) * 60 + Number(match[2]) : 0;
   const next = ((total + deltaMinutes) % 1440 + 1440) % 1440;
@@ -801,7 +816,7 @@ function AdminPage({
         calendar_id: Number(eventForm.calendar_id || selectedCalendar),
         name: eventForm.name,
         date: rawDate,
-        time: rawTime || null,
+        time: rawTime ? normalizeTimeInput(rawTime) : null,
         duration,
         type: eventForm.type || 'unknown',
       };
@@ -988,9 +1003,8 @@ function AdminPage({
                   <input class="admin-input" value={eventForm.name} required
                     onInput={e => setEventForm(f => ({ ...f, name: e.target.value }))} />
                   <label class="admin-label">{t.date}</label>
-                  <input class="admin-input" value={eventForm.date} placeholder="dd/mm/aaaa" required
-                    pattern="\d{2}/\d{2}/\d{4}"
-                    onInput={e => setEventForm(f => ({ ...f, date: e.target.value }))} />
+                  <input class="admin-input" type="date" value={dateToInput(eventForm.date)} required
+                    onInput={e => setEventForm(f => ({ ...f, date: dateFromInput(e.target.value) }))} />
                   <label class="admin-label">{t.time}</label>
                   <div class="admin-time-row">
                     <button type="button" class="admin-btn small" title="-30 min"
