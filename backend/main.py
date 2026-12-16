@@ -128,7 +128,7 @@ async def verify_admin(request: Request, db: AsyncSession = Depends(get_db)) -> 
 # ============================================================================
 
 DATE_PATTERN = r"^\d{2}/\d{2}/\d{4}$"
-TIME_PATTERN = r"^\d{2}:\d{2}$"
+TIME_PATTERN = r"^\d{1,2}:\d{2}$"
 ENDPOINT_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]*$"
 
 
@@ -144,10 +144,10 @@ def _validate_time(value: str | None) -> str | None:
     if value is None:
         return value
     try:
-        datetime.strptime(value, "%H:%M")
+        parsed = datetime.strptime(value, "%H:%M")
     except ValueError:
         raise ValueError("La hora no es válida. Usa hh:mm (00:00-23:59).")
-    return value
+    return parsed.strftime("%H:%M")
 
 
 class AdminLogin(BaseModel):
