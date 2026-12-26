@@ -174,7 +174,9 @@ def _validate_time(value: str | None) -> str | None:
     try:
         parsed = datetime.strptime(value, "%H:%M")
     except ValueError:
-        raise ValueError("La hora no es válida. Usa hh:mm (00:00-23:59).")
+        raise ValueError("La hora no es válida. Usa hh:mm (00:01-23:59).")
+    if parsed.hour == 0 and parsed.minute == 0:
+        raise ValueError("La hora no puede ser 00:00. Usa un valor entre 00:01 y 23:59.")
     return parsed.strftime("%H:%M")
 
 
@@ -197,7 +199,7 @@ class EventCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     date: str = Field(..., pattern=DATE_PATTERN)
     time: str | None = Field(None, pattern=TIME_PATTERN)
-    duration: int | None = Field(None, ge=0)
+    salon: str | None = Field(None, max_length=100)
     type: str = Field("unknown", max_length=50)
 
     @field_validator("date")
@@ -253,7 +255,7 @@ def event_to_dict(event: Event) -> dict:
         "name": event.name,
         "date": event.date,
         "time": event.time,
-        "duration": event.duration,
+        "salon": event.salon,
         "type": event.type or "unknown",
     }
 
@@ -590,7 +592,7 @@ async def create_event(
         name=event.name,
         date=event.date,
         time=event.time or None,
-        duration=event.duration,
+        salon=event.salon or None,
         type=event.type or "unknown",
         created_at=datetime.now(),
     )
@@ -615,7 +617,7 @@ async def update_event(
     db_event.name = event.name
     db_event.date = event.date
     db_event.time = event.time or None
-    db_event.duration = event.duration
+    db_event.salon = event.salon or None
     db_event.type = event.type or "unknown"
     await db.commit()
     await db.refresh(db_event)

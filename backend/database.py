@@ -123,7 +123,7 @@ class Event(Base):
     name = Column(String(255), nullable=False)
     date = Column(String(10), nullable=False)
     time = Column(String(5))
-    duration = Column(Integer)
+    salon = Column(String(100))
     type = Column(String(50), nullable=False, default="unknown")
     created_at = Column(DateTime)
     calendar = relationship("Calendar", back_populates="events")
