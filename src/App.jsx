@@ -30,6 +30,8 @@ const I18N = {
     tiposTab: 'Tipos',
     manageCalendars: 'Administrar Calendarios',
     manageEvents: 'Administrar Eventos',
+    filterEvents: 'Filtrar por nombre, fecha o tipo...',
+    noFilteredEvents: 'No hay eventos que coincidan con la búsqueda.',
     manageTipos: 'Administrar Tipos',
     editCalendar: 'Editar Calendario',
     createCalendar: 'Crear Nuevo Calendario',
@@ -42,8 +44,8 @@ const I18N = {
     tipoName: 'Nombre del tipo',
     description: 'Descripción',
     date: 'Fecha',
-    time: 'Hora (hh:mm, opcional)',
-    duration: 'Duración (hh:mm, opcional)',
+    time: 'Hora',
+    salon: 'Salón',
     type: 'Tipo',
     selectTipo: 'Selecciona un tipo',
     save: 'Guardar Cambios',
@@ -63,9 +65,8 @@ const I18N = {
     tipoCount: (n) => `${n} tipo${n === 1 ? '' : 's'}`,
     noTipos: 'Todavía no hay tipos.',
     confirmDeleteTipo: '¿Eliminar este tipo? Los eventos que lo usen quedarán como "unknown".',
-    invalidDuration: 'Duración inválida. Usa hh:mm, por ejemplo 1:30.',
     invalidDate: 'Fecha inválida. Usa dd/mm/aaaa.',
-    invalidTime: 'Hora inválida. Usa hh:mm (00:00-23:59).',
+    invalidTime: 'Hora inválida. Usa un valor entre 00:01 y 23:59.',
     lockout: 'Cuenta bloqueada. Intenta en',
   },
   en: {
@@ -93,6 +94,8 @@ const I18N = {
     tiposTab: 'Types',
     manageCalendars: 'Manage Calendars',
     manageEvents: 'Manage Events',
+    filterEvents: 'Filter by name, date or type...',
+    noFilteredEvents: 'No events match your search.',
     manageTipos: 'Manage Types',
     editCalendar: 'Edit Calendar',
     createCalendar: 'Create New Calendar',
@@ -105,8 +108,8 @@ const I18N = {
     tipoName: 'Type name',
     description: 'Description',
     date: 'Date',
-    time: 'Time (hh:mm, optional)',
-    duration: 'Duration (hh:mm, optional)',
+    time: 'Time',
+    salon: 'Room',
     type: 'Type',
     selectTipo: 'Select a type',
     save: 'Save Changes',
@@ -126,9 +129,8 @@ const I18N = {
     tipoCount: (n) => `${n} type${n === 1 ? '' : 's'}`,
     noTipos: 'There are no types yet.',
     confirmDeleteTipo: 'Delete this type? Events using it will become "unknown".',
-    invalidDuration: 'Invalid duration. Use hh:mm, for example 1:30.',
     invalidDate: 'Invalid date. Use dd/mm/yyyy.',
-    invalidTime: 'Invalid time. Use hh:mm (00:00-23:59).',
+    invalidTime: 'Invalid time. Use a value between 00:01 and 23:59.',
     lockout: 'Account locked. Try again in',
   }
 };
@@ -149,7 +151,7 @@ function parseEvents(raw) {
       rawDate: e.date,
       type: e.type || 'unknown',
       time: e.time || null,
-      duration: e.duration ?? null,
+      salon: e.salon || null,
     };
   }).filter(e => !isNaN(e.date));
 }
@@ -230,43 +232,6 @@ function typeBg(type, dark) {
   return dark ? `hsl(${h}, 45%, 22%)` : `hsl(${h}, 60%, 85%)`;
 }
 
-function formatDuration(minutes) {
-  const total = Number(minutes);
-  if (!Number.isFinite(total) || total <= 0) return '';
-  const hours = Math.floor(total / 60);
-  const mins = total % 60;
-  if (hours && mins) return `${hours}h ${mins}m`;
-  return hours ? `${hours}h` : `${mins}m`;
-}
-
-function addMinutesToTime(time, minutes) {
-  const [h, m] = String(time || '').split(':').map(Number);
-  if (!Number.isFinite(h) || !Number.isFinite(m)) return '';
-  const total = (h * 60 + m + (Number(minutes) || 0) + 1440) % 1440;
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-}
-
-function formatTimeRange(ev) {
-  if (!ev.time) return '';
-  const duration = Number(ev.duration);
-  const end = Number.isFinite(duration) && duration > 0 ? addMinutesToTime(ev.time, duration) : '';
-  return end ? `${ev.time}-${end}` : ev.time;
-}
-
-function parseDurationInput(value) {
-  const text = String(value ?? '').trim();
-  if (!text) return null;
-  const match = text.match(/^(\d{1,3}):([0-5]\d)$/);
-  if (!match) return null;
-  return Number(match[1]) * 60 + Number(match[2]);
-}
-
-function durationToInput(minutes) {
-  const total = Number(minutes);
-  if (!Number.isFinite(total) || total <= 0) return '';
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-}
-
 function isValidDateInput(value) {
   const match = String(value ?? '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if (!match) return false;
@@ -287,10 +252,24 @@ function dateFromInput(value) {
   return match ? `${match[3]}/${match[2]}/${match[1]}` : '';
 }
 
+function timeFromParts(hour, minute) {
+  const h = String(hour ?? '').trim();
+  const m = String(minute ?? '').trim();
+  return `${(h === '' ? '00' : h).padStart(2, '0')}:${(m === '' ? '00' : m).padStart(2, '0')}`;
+}
+
+function splitTimeParts(value) {
+  const match = String(value ?? '').match(/^(\d{1,2}):(\d{2})$/);
+  return match ? { timeHour: match[1].padStart(2, '0'), timeMinute: match[2] } : { timeHour: '', timeMinute: '' };
+}
+
 function isValidTimeInput(value) {
   const match = String(value ?? '').match(/^(\d{1,2}):(\d{2})$/);
   if (!match) return false;
-  return Number(match[1]) <= 23 && Number(match[2]) <= 59;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return false;
+  return !(hours === 0 && minutes === 0);
 }
 
 function normalizeTimeInput(value) {
@@ -307,13 +286,6 @@ function adjustTime(value, deltaMinutes) {
   const hh = String(Math.floor(next / 60)).padStart(2, '0');
   const mm = String(next % 60).padStart(2, '0');
   return `${hh}:${mm}`;
-}
-
-function adjustDuration(value, deltaMinutes) {
-  const raw = String(value ?? '').trim();
-  if (raw && parseDurationInput(raw) === null) return raw;
-  const total = parseDurationInput(raw) ?? 0;
-  return durationToInput(Math.max(0, total + deltaMinutes));
 }
 
 function daysInMonth(y, m) { return new Date(y, m + 1, 0).getDate(); }
@@ -415,7 +387,7 @@ function CardBoard({ calendars, heading, t, notFound, dark, setDark, lang, setLa
   );
 }
 
-function CalendarDay({ day, month, year, events, focusedType, onSelect, onLeave, isToday, dark }) {
+function CalendarDay({ day, month, year, events, focusedType, highlightId, onSelect, onLeave, isToday, dark }) {
   if (!day) return <div class="cal-cell empty" />;
   const d = new Date(year, month, day);
   const key = dateKey(d);
@@ -424,10 +396,12 @@ function CalendarDay({ day, month, year, events, focusedType, onSelect, onLeave,
   const hasFocused = focusedType !== null;
   const matchesFocus = hasFocused && evts.some(e => e.type === focusedType);
   const dimmed = hasFocused && !matchesFocus;
+  const isHighlighted = highlightId != null && evts.some(e => e.id === highlightId);
 
   return (
     <div
-      class={`cal-cell${isToday ? ' today' : ''}${evts.length ? ' has-events' : ''}${dimmed ? ' dimmed' : ''}`}
+      data-date={key}
+      class={`cal-cell${isToday ? ' today' : ''}${evts.length ? ' has-events' : ''}${dimmed ? ' dimmed' : ''}${isHighlighted ? ' highlighted' : ''}`}
       onMouseEnter={e => evts.length && onSelect(evts, e, false)}
       onMouseLeave={e => evts.length && onLeave(e)}
       onClick={e => evts.length && onSelect(evts, e, true)}
@@ -438,7 +412,7 @@ function CalendarDay({ day, month, year, events, focusedType, onSelect, onLeave,
           {evts.slice(0, 3).map((ev, i) => (
             <span
               key={i}
-              class="event-badge"
+              class={`event-badge${ev.id === highlightId ? ' highlighted' : ''}`}
               style={{ background: typeBg(ev.type, dark), borderLeftColor: typeColor(ev.type) }}
             >
               <span class="badge-name">{ev.name}</span>
@@ -451,7 +425,7 @@ function CalendarDay({ day, month, year, events, focusedType, onSelect, onLeave,
   );
 }
 
-function Tooltip({ events, position, onMouseEnter, onMouseLeave }) {
+function Tooltip({ events, position, highlightId, onMouseEnter, onMouseLeave }) {
   if (!events) return null;
   return (
     <div
@@ -461,10 +435,11 @@ function Tooltip({ events, position, onMouseEnter, onMouseLeave }) {
       onMouseLeave={onMouseLeave}
     >
       {events.map((ev, i) => (
-        <div key={i} class="tooltip-event">
+        <div key={i} class={`tooltip-event${ev.id === highlightId ? ' highlighted' : ''}`}>
           <span class="tooltip-dot" style={{ background: typeColor(ev.type) }} />
-          {formatTimeRange(ev) && <span class="tooltip-time">{formatTimeRange(ev)}</span>}
+          {ev.time && <span class="tooltip-time">{ev.time}</span>}
           <span class="tooltip-name">{ev.name}</span>
+          {ev.salon && <span class="tooltip-salon">{ev.salon}</span>}
           <span class="tooltip-type">{ev.type}</span>
         </div>
       ))}
@@ -484,6 +459,7 @@ function CalendarView({ calendar, t, dark, setDark, lang, setLang, onBack, onAdm
   const [tooltip, setTooltip] = useState(null);
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
   const [picker, setPicker] = useState(null);
+  const [highlightId, setHighlightId] = useState(null);
   const pinnedRef = useRef(false);
   const hideTimerRef = useRef(null);
   const navRef = useRef(null);
@@ -498,7 +474,10 @@ function CalendarView({ calendar, t, dark, setDark, lang, setLang, onBack, onAdm
   const scheduleHide = useCallback(() => {
     cancelHide();
     hideTimerRef.current = setTimeout(() => {
-      if (!pinnedRef.current) setTooltip(null);
+      if (!pinnedRef.current) {
+        setTooltip(null);
+        setHighlightId(null);
+      }
     }, 150);
   }, [cancelHide]);
 
@@ -507,8 +486,9 @@ function CalendarView({ calendar, t, dark, setDark, lang, setLang, onBack, onAdm
   useEffect(() => {
     if (!tooltip) { pinnedRef.current = false; return; }
     const handler = (e) => {
-      if (!e.target.closest('.tooltip') && !e.target.closest('.cal-cell')) {
+      if (!e.target.closest('.tooltip') && !e.target.closest('.cal-cell') && !e.target.closest('.search-wrap')) {
         setTooltip(null);
+        setHighlightId(null);
         pinnedRef.current = false;
       }
     };
@@ -541,7 +521,23 @@ function CalendarView({ calendar, t, dark, setDark, lang, setLang, onBack, onAdm
     setMonth(ev.date.getMonth());
     setSearch('');
     setTooltip(null);
+    setHighlightId(ev.id);
   }, []);
+
+  useEffect(() => {
+    if (highlightId == null) return;
+    const ev = allEvents.find(e => e.id === highlightId);
+    if (!ev) return;
+    const el = document.querySelector(`.cal-cell[data-date="${dateKey(ev.date)}"]`);
+    if (!el) return;
+    const evts = allEvents.filter(e => dateKey(e.date) === dateKey(ev.date))
+      .sort((a, b) => (a.time || 'zz:zz').localeCompare(b.time || 'zz:zz'));
+    const rect = el.getBoundingClientRect();
+    const pos = computeTooltipPos(rect, 260, evts.length * 36 + 16, window.innerWidth, window.innerHeight);
+    pinnedRef.current = true;
+    setTooltip(evts);
+    setTooltipPos(pos);
+  }, [highlightId, month, year, allEvents]);
 
   const handleSelect = useCallback((evts, e, pinned = false) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -678,6 +674,7 @@ function CalendarView({ calendar, t, dark, setDark, lang, setLang, onBack, onAdm
             year={year}
             events={allEvents}
             focusedType={focusedType}
+            highlightId={highlightId}
             onSelect={handleSelect}
             onLeave={handleLeave}
             isToday={d && dateKey(new Date(year, month, d)) === todayKey}
@@ -689,6 +686,7 @@ function CalendarView({ calendar, t, dark, setDark, lang, setLang, onBack, onAdm
       <Tooltip
         events={tooltip}
         position={tooltipPos}
+        highlightId={highlightId}
         onMouseEnter={cancelHide}
         onMouseLeave={scheduleHide}
       />
@@ -697,7 +695,7 @@ function CalendarView({ calendar, t, dark, setDark, lang, setLang, onBack, onAdm
 }
 
 const EMPTY_CALENDAR = { id: null, endpoint: '', name: '', description: '' };
-const EMPTY_EVENT = { id: null, calendar_id: '', name: '', date: '', time: '', duration: '', type: '' };
+const EMPTY_EVENT = { id: null, calendar_id: '', name: '', date: '', timeHour: '', timeMinute: '', salon: '', type: '' };
 const EMPTY_TIPO = { id: null, name: '' };
 
 function AdminPage({
@@ -710,9 +708,14 @@ function AdminPage({
   const [tab, setTab] = useState('calendars');
   const [calendarForm, setCalendarForm] = useState(EMPTY_CALENDAR);
   const [eventForm, setEventForm] = useState(EMPTY_EVENT);
+  const [eventFilter, setEventFilter] = useState('');
   const [tipoForm, setTipoForm] = useState(EMPTY_TIPO);
   const [selectedCalendar, setSelectedCalendar] = useState('');
   const [notice, setNotice] = useState('');
+  const hourRef = useRef(null);
+  const minuteRef = useRef(null);
+  const salonRef = useRef(null);
+  const typeRef = useRef(null);
 
   const isAdmin = !!token;
 
@@ -722,6 +725,8 @@ function AdminPage({
       setSelectedCalendar(String(calendars[0].id));
     }
   }, [calendars, selectedCalendar]);
+
+  const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 
   const flash = (message) => {
     setNotice(message);
@@ -799,16 +804,9 @@ function AdminPage({
         setBusy(false);
         return;
       }
-      const rawTime = String(eventForm.time ?? '').trim();
-      if (rawTime && !isValidTimeInput(rawTime)) {
+      const rawTime = timeFromParts(eventForm.timeHour, eventForm.timeMinute);
+      if (!isValidTimeInput(rawTime)) {
         setError(t.invalidTime);
-        setBusy(false);
-        return;
-      }
-      const rawDuration = String(eventForm.duration ?? '').trim();
-      const duration = parseDurationInput(rawDuration);
-      if (rawDuration && duration === null) {
-        setError(t.invalidDuration);
         setBusy(false);
         return;
       }
@@ -816,8 +814,8 @@ function AdminPage({
         calendar_id: Number(eventForm.calendar_id || selectedCalendar),
         name: eventForm.name,
         date: rawDate,
-        time: rawTime ? normalizeTimeInput(rawTime) : null,
-        duration,
+        time: normalizeTimeInput(rawTime),
+        salon: String(eventForm.salon ?? '').trim() || null,
         type: eventForm.type || 'unknown',
       };
       if (eventForm.id) {
@@ -889,6 +887,11 @@ function AdminPage({
   };
 
   const currentCalendar = calendars.find(c => String(c.id) === String(selectedCalendar));
+  const filteredEvents = (currentCalendar ? currentCalendar.events : []).filter(ev => {
+    const q = eventFilter.trim().toLowerCase();
+    if (!q) return true;
+    return `${ev.name} ${ev.type} ${ev.salon || ''} ${ev.rawDate} ${dateToInput(ev.rawDate)}`.toLowerCase().includes(q);
+  });
 
   return (
     <>
@@ -976,7 +979,7 @@ function AdminPage({
                         {c.description && <span class="admin-muted">{c.description}</span>}
                       </div>
                       <div class="admin-list-actions">
-                        <button class="admin-btn small" onClick={() => setCalendarForm({ id: c.id, endpoint: c.endpoint, name: c.name, description: c.description })}>{t.edit}</button>
+                        <button class="admin-btn small" onClick={() => { setCalendarForm({ id: c.id, endpoint: c.endpoint, name: c.name, description: c.description }); scrollToTop(); }}>{t.edit}</button>
                         <button class="admin-btn small danger" onClick={() => removeCalendar(c)}>{t.delete}</button>
                       </div>
                     </div>
@@ -1004,28 +1007,55 @@ function AdminPage({
                     onInput={e => setEventForm(f => ({ ...f, name: e.target.value }))} />
                   <label class="admin-label">{t.date}</label>
                   <input class="admin-input" type="date" value={dateToInput(eventForm.date)} required
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') { e.preventDefault(); hourRef.current?.focus(); }
+                    }}
                     onInput={e => setEventForm(f => ({ ...f, date: dateFromInput(e.target.value) }))} />
                   <label class="admin-label">{t.time}</label>
                   <div class="admin-time-row">
                     <button type="button" class="admin-btn small" title="-30 min"
-                      onClick={() => setEventForm(f => ({ ...f, time: adjustTime(f.time, -30) }))}>-30</button>
-                    <input class="admin-input" value={eventForm.time} placeholder="hh:mm"
-                      onInput={e => setEventForm(f => ({ ...f, time: e.target.value }))} />
+                      onClick={() => setEventForm(f => {
+                        const [timeHour, timeMinute] = adjustTime(timeFromParts(f.timeHour, f.timeMinute), -30).split(':');
+                        return { ...f, timeHour, timeMinute };
+                      })}>-30</button>
+                    <div class="admin-time-fields">
+                      <input ref={hourRef} class="admin-input" inputMode="numeric" placeholder="00"
+                        aria-label="Horas" value={eventForm.timeHour}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') { e.preventDefault(); minuteRef.current?.focus(); }
+                        }}
+                        onInput={e => {
+                          const digits = e.target.value.replace(/\D/g, '');
+                          if (digits.length > 2) {
+                            const overflow = digits.slice(2, 4);
+                            setEventForm(f => ({ ...f, timeHour: digits.slice(0, 2), timeMinute: overflow }));
+                            minuteRef.current?.focus();
+                            return;
+                          }
+                          setEventForm(f => ({ ...f, timeHour: digits }));
+                        }} />
+                      <span class="admin-time-sep">:</span>
+                      <input ref={minuteRef} class="admin-input" inputMode="numeric" maxlength="2" placeholder="00"
+                        aria-label="Minutos" value={eventForm.timeMinute}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') { e.preventDefault(); salonRef.current?.focus(); }
+                        }}
+                        onInput={e => setEventForm(f => ({ ...f, timeMinute: e.target.value.replace(/\D/g, '').slice(0, 2) }))} />
+                    </div>
                     <button type="button" class="admin-btn small" title="+30 min"
-                      onClick={() => setEventForm(f => ({ ...f, time: adjustTime(f.time, 30) }))}>+30</button>
+                      onClick={() => setEventForm(f => {
+                        const [timeHour, timeMinute] = adjustTime(timeFromParts(f.timeHour, f.timeMinute), 30).split(':');
+                        return { ...f, timeHour, timeMinute };
+                      })}>+30</button>
                   </div>
-                  <label class="admin-label">{t.duration}</label>
-                  <div class="admin-time-row">
-                    <button type="button" class="admin-btn small" title="-30 min"
-                      onClick={() => setEventForm(f => ({ ...f, duration: adjustDuration(f.duration, -30) }))}>-30</button>
-                    <input class="admin-input" value={eventForm.duration} placeholder="1:30"
-                      pattern="\d{1,3}:[0-5]\d"
-                      onInput={e => setEventForm(f => ({ ...f, duration: e.target.value }))} />
-                    <button type="button" class="admin-btn small" title="+30 min"
-                      onClick={() => setEventForm(f => ({ ...f, duration: adjustDuration(f.duration, 30) }))}>+30</button>
-                  </div>
+                  <label class="admin-label">{t.salon}</label>
+                  <input ref={salonRef} class="admin-input" value={eventForm.salon} maxlength="100"
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') { e.preventDefault(); typeRef.current?.focus(); }
+                    }}
+                    onInput={e => setEventForm(f => ({ ...f, salon: e.target.value }))} />
                   <label class="admin-label">{t.type}</label>
-                  <select class="admin-input" value={eventForm.type}
+                  <select ref={typeRef} class="admin-input" value={eventForm.type}
                     onChange={e => setEventForm(f => ({ ...f, type: e.target.value }))}>
                     <option value="">{t.selectTipo}</option>
                     {tipos.map(tp => <option key={tp.id} value={tp.name}>{tp.name}</option>)}
@@ -1053,24 +1083,34 @@ function AdminPage({
                   {calendars.length === 0 && <option value="">{t.noCalendars}</option>}
                   {calendars.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
                 </select>
+                {currentCalendar && currentCalendar.events.length > 0 && (
+                  <input class="admin-input" type="search" placeholder={t.filterEvents}
+                    value={eventFilter} onInput={e => setEventFilter(e.target.value)} />
+                )}
                 <div class="admin-list">
                   {currentCalendar && currentCalendar.events.length === 0 && <p class="admin-muted">{t.noEvents}</p>}
-                  {currentCalendar && currentCalendar.events.map(ev => (
+                  {currentCalendar && currentCalendar.events.length > 0 && filteredEvents.length === 0 && (
+                    <p class="admin-muted">{t.noFilteredEvents}</p>
+                  )}
+                  {filteredEvents.map(ev => (
                     <div key={ev.id} class="admin-list-item">
                       <div class="admin-list-body">
                         <strong>{ev.name}</strong>
-                        <span class="admin-muted">{ev.rawDate}{ev.time ? ` · ${ev.time}` : ''}{formatDuration(ev.duration) ? ` · ${formatDuration(ev.duration)}` : ''} · {ev.type}</span>
+                        <span class="admin-muted">{ev.rawDate}{ev.time ? ` · ${ev.time}` : ''}{ev.salon ? ` · ${ev.salon}` : ''} · {ev.type}</span>
                       </div>
                       <div class="admin-list-actions">
-                        <button class="admin-btn small" onClick={() => setEventForm({
-                          id: ev.id,
-                          calendar_id: String(ev.calendar_id),
-                          name: ev.name,
-                          date: ev.rawDate,
-                          time: ev.time || '',
-                          duration: durationToInput(ev.duration),
-                          type: ev.type,
-                        })}>{t.edit}</button>
+                        <button class="admin-btn small" onClick={() => {
+                          setEventForm({
+                            id: ev.id,
+                            calendar_id: String(ev.calendar_id),
+                            name: ev.name,
+                            date: ev.rawDate,
+                            ...splitTimeParts(ev.time),
+                            salon: ev.salon || '',
+                            type: ev.type,
+                          });
+                          scrollToTop();
+                        }}>{t.edit}</button>
                         <button class="admin-btn small danger" onClick={() => removeEvent(ev)}>{t.delete}</button>
                       </div>
                     </div>
@@ -1109,7 +1149,7 @@ function AdminPage({
                         <strong>{tp.name}</strong>
                       </div>
                       <div class="admin-list-actions">
-                        <button class="admin-btn small" onClick={() => setTipoForm({ id: tp.id, name: tp.name })}>{t.edit}</button>
+                        <button class="admin-btn small" onClick={() => { setTipoForm({ id: tp.id, name: tp.name }); scrollToTop(); }}>{t.edit}</button>
                         <button class="admin-btn small danger" onClick={() => removeTipo(tp)}>{t.delete}</button>
                       </div>
                     </div>

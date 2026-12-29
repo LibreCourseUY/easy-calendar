@@ -37,7 +37,7 @@ h1{font-size:1.4rem;font-weight:700;white-space:nowrap}
 .search-result{display:flex;align-items:flex-start;gap:8px;padding:8px 12px;cursor:pointer;font-size:.85rem}
 .search-result:hover{background:var(--hover)}
 .sr-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:5px}
-.sr-name{flex:1;min-width:0;word-break:break-word}
+.sr-name{flex:1;min-width:0;overflow-wrap:break-word;word-break:normal}
 .sr-type{color:var(--text2);font-size:.72rem;text-transform:uppercase;letter-spacing:.3px;flex-shrink:0}
 .sr-date{color:var(--text2);font-size:.8rem;flex-shrink:0}
 
@@ -93,6 +93,8 @@ h1{font-size:1.4rem;font-weight:700;white-space:nowrap}
 .cal-cell:hover{opacity:1}
 .cal-cell.today{outline:2px solid var(--today);outline-offset:-2px}
 .cal-cell.today .day-num{font-weight:700;color:var(--today)}
+.cal-cell.highlighted{box-shadow:inset 0 0 0 2px var(--accent)}
+.event-badge.highlighted{box-shadow:inset 0 0 0 2px var(--accent)}
 
 .day-num{font-size:.78rem;line-height:1.2;align-self:flex-start}
 .event-badges{display:flex;flex-direction:column;gap:2px;min-width:0;overflow:hidden}
@@ -102,8 +104,10 @@ h1{font-size:1.4rem;font-weight:700;white-space:nowrap}
 
 .tooltip{position:fixed;z-index:200;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-pop);padding:8px 0;min-width:200px;max-width:300px;max-height:calc(100vh - 16px);overflow-y:auto}
 .tooltip-event{display:flex;align-items:flex-start;gap:8px;padding:6px 36px 6px 14px;font-size:.82rem}
+.tooltip-event.highlighted{background:var(--hover);box-shadow:inset 3px 0 0 var(--accent)}
 .tooltip-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:5px}
 .tooltip-name{flex:1;min-width:0;word-break:break-word}
+.tooltip-salon{color:var(--text2);font-size:.75rem;flex-shrink:0}
 .tooltip-type{color:var(--text2);font-size:.75rem;flex-shrink:0}
 .tooltip-time{color:var(--text2);font-size:.75rem;flex-shrink:0;font-variant-numeric:tabular-nums}
 
@@ -114,6 +118,8 @@ h1{font-size:1.4rem;font-weight:700;white-space:nowrap}
   .back-btn{align-self:flex-start}
   .header-controls{justify-content:center}
   .search-wrap{max-width:100%}
+  .search-result{flex-wrap:wrap}
+  .sr-name{flex:1 1 calc(100% - 16px)}
   .board{grid-template-columns:1fr}
   .cal-cell{aspect-ratio:auto;min-height:72px;font-size:.75rem;padding:4px 5px}
   .event-badge{font-size:.7rem}
@@ -155,6 +161,8 @@ select.admin-input{cursor:pointer}
 .admin-form-actions{display:flex;gap:8px;margin-top:14px}
 .admin-time-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center}
 .admin-time-row .admin-input{text-align:center}
+.admin-time-fields{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:4px;align-items:center}
+.admin-time-sep{color:var(--text2);font-weight:600}
 
 .admin-btn{border:1px solid var(--border);border-radius:var(--radius);padding:9px 16px;font-size:.85rem;font-weight:600;cursor:pointer;background:var(--surface2);color:var(--text);transition:all .15s}
 .admin-btn:hover{background:var(--hover)}
